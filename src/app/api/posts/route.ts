@@ -79,13 +79,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid image type" }, { status: 400 });
     }
 
-    const ext = image.name.split(".").pop() || "jpg";
-    const filename = `${randomUUID()}.${ext}`;
-    const uploadDir = path.join(process.cwd(), "public", "uploads");
-    await mkdir(uploadDir, { recursive: true });
-    const buffer = Buffer.from(await image.arrayBuffer());
-    await writeFile(path.join(uploadDir, filename), buffer);
-    imageUrl = `/uploads/${filename}`;
+    const isVercel = !!process.env.VERCEL;
+
+    if (isVercel) {
+      // On Vercel: store as base64 data URL in database
+      const buffer = Buffer.from(await image.arrayBuffer());
+      const base64 = buffer.toString("base64");
+      imageUrl = `data:${image.type};base64,${base64}`;
+    } else {
+      // Local dev: save to filesystem
+      const ext = image.name.split(".").pop() || "jpg";
+      const filename = `${randomUUID()}.${ext}`;
+      const uploadDir = path.join(process.cwd(), "public", "uploads");
+      await mkdir(uploadDir, { recursive: true });
+      const buffer = Buffer.from(await image.arrayBuffer());
+      await writeFile(path.join(uploadDir, filename), buffer);
+      imageUrl = `/uploads/${filename}`;
+    }
   }
 
   const post = await prisma.post.create({
