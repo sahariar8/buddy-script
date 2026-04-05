@@ -11,14 +11,19 @@ interface Props {
   currentUserId: string;
   onDeleted: (postId: string) => void;
   onLikeToggled: (postId: string, liked: boolean) => void;
+  onEdited: (updatedPost: Post) => void;
 }
 
-export default function PostCard({ post, currentUserId, onDeleted, onLikeToggled }: Props) {
+export default function PostCard({ post, currentUserId, onDeleted, onLikeToggled, onEdited }: Props) {
   const [showComments, setShowComments] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [showLikes, setShowLikes] = useState(false);
   const [liking, setLiking] = useState(false);
   const [commentCount, setCommentCount] = useState(post.commentCount);
+  const [editing, setEditing] = useState(false);
+  const [editContent, setEditContent] = useState(post.content);
+  const [editVisibility, setEditVisibility] = useState(post.visibility);
+  const [saving, setSaving] = useState(false);
 
   const isAuthor = post.authorId === currentUserId;
 
@@ -40,6 +45,31 @@ export default function PostCard({ post, currentUserId, onDeleted, onLikeToggled
     if (!confirm("Are you sure you want to delete this post?")) return;
     const res = await fetch(`/api/posts/${post.id}`, { method: "DELETE" });
     if (res.ok) onDeleted(post.id);
+  };
+
+  const handleEdit = async () => {
+    if (saving || !editContent.trim()) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/posts/${post.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: editContent, visibility: editVisibility }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        onEdited(data.post);
+        setEditing(false);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancelEdit = () => {
+    setEditing(false);
+    setEditContent(post.content);
+    setEditVisibility(post.visibility);
   };
 
   return (
@@ -107,6 +137,27 @@ export default function PostCard({ post, currentUserId, onDeleted, onLikeToggled
                   }}
                 >
                   <button
+                    onClick={() => { setEditing(true); setShowDropdown(false); }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      background: "none",
+                      border: "none",
+                      cursor: "pointer",
+                      color: "#1890FF",
+                      fontSize: 14,
+                      padding: "8px 12px",
+                      width: "100%",
+                    }}
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 18 18">
+                      <path stroke="#1890FF" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.2" d="M8.25 3H3a1.5 1.5 0 00-1.5 1.5V15A1.5 1.5 0 003 16.5h10.5A1.5 1.5 0 0015 15V9.75" />
+                      <path stroke="#1890FF" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.2" d="M13.875 1.875a1.591 1.591 0 112.25 2.25L9 11.25 6 12l.75-3 7.125-7.125z" />
+                    </svg>
+                    Edit Post
+                  </button>
+                  <button
                     onClick={() => { handleDelete(); setShowDropdown(false); }}
                     style={{
                       display: "flex",
@@ -132,11 +183,51 @@ export default function PostCard({ post, currentUserId, onDeleted, onLikeToggled
           )}
         </div>
 
-        {/* Post Content */}
-        {post.content && (
-          <p className="_feed_inner_timeline_post_title" style={{ marginTop: 12, marginBottom: 12, whiteSpace: "pre-wrap" }}>
-            {post.content}
-          </p>
+        {/* Post Content / Edit Mode */}
+        {editing ? (
+          <div style={{ marginTop: 12, marginBottom: 12 }}>
+            <textarea
+              className="form-control"
+              value={editContent}
+              onChange={(e) => setEditContent(e.target.value)}
+              rows={4}
+              style={{ border: "1px solid #e8e8e8", borderRadius: 8, resize: "none", fontSize: 14, marginBottom: 8 }}
+            />
+            <div className="d-flex align-items-center justify-content-between">
+              <select
+                value={editVisibility}
+                onChange={(e) => setEditVisibility(e.target.value)}
+                style={{ border: "1px solid #e8e8e8", borderRadius: 4, padding: "4px 8px", fontSize: 13, color: "#666", background: "#fff" }}
+              >
+                <option value="PUBLIC">Public</option>
+                <option value="PRIVATE">Private</option>
+              </select>
+              <div className="d-flex gap-2">
+                <button
+                  onClick={cancelEdit}
+                  style={{ padding: "6px 16px", borderRadius: 6, border: "1px solid #ddd", background: "#fff", fontSize: 13, cursor: "pointer" }}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleEdit}
+                  disabled={saving || !editContent.trim()}
+                  className="_btn1"
+                  style={{ padding: "6px 16px", borderRadius: 6, border: "none", fontSize: 13, cursor: "pointer", opacity: saving || !editContent.trim() ? 0.6 : 1 }}
+                >
+                  {saving ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            {post.content && (
+              <p className="_feed_inner_timeline_post_title" style={{ marginTop: 12, marginBottom: 12, whiteSpace: "pre-wrap" }}>
+                {post.content}
+              </p>
+            )}
+          </>
         )}
 
         {post.imageUrl && (
